@@ -355,6 +355,7 @@ async function openLog(){
 }
 $('logbtn').onclick=()=>sb?openLog():msg('연결 안 됨');
 $('l_close').onclick=()=>$('lpane').classList.remove('show');
+$('b_close').onclick=()=>{$('pane').classList.remove('show');sel=null;draw();if(live)load()};
 
 // PNG 저장
 $('png').onclick=async()=>{
