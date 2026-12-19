@@ -27,7 +27,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 input[type=search]{min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--bg);width:150px}
 .sp{flex:1}
 #msg{font-size:14px;color:var(--mut)}
-#wrap{overflow:auto;height:calc(100vh - 150px);min-height:420px;background:var(--bg);-webkit-overflow-scrolling:touch}
+#wrap{overflow:auto;height:calc(100dvh - 150px);min-height:300px;background:var(--bg);touch-action:none;cursor:grab;overscroll-behavior:contain;user-select:none;-webkit-user-select:none}
+#wrap.drag{cursor:grabbing}
+#tip{font-size:13px;color:var(--mut)}
 #paper{display:inline-block;margin:16px;background:#fff;border-radius:6px;box-shadow:0 2px 14px #0002}
 #paper svg{display:block}
 svg .nd{cursor:default}
@@ -47,7 +49,7 @@ body.edit svg .nd:hover rect.b{stroke:#f2b43a;stroke-width:3}
 #qlist li,#llist li{cursor:pointer;padding:6px 0;border-bottom:1px solid var(--line)}
 #qlist,#llist{list-style:none;padding:0;margin:0}
 .hint{font-size:14px;color:var(--mut);margin:8px 0 0}
-@media(max-width:600px){#wrap{height:calc(100vh - 200px)}input[type=search]{width:110px}}
+@media(max-width:600px){header{padding:10px 14px 8px}header p{font-size:13px}h1{font-size:18px}.bar .in{gap:6px;padding:6px 8px}button{min-height:38px;padding:0 10px;font-size:15px}input[type=search]{width:96px;min-height:38px}#tip{display:none}}
 </style>
 </head>
 <body>
@@ -56,7 +58,7 @@ body.edit svg .nd:hover rect.b{stroke:#f2b43a;stroke-width:3}
 <input type="search" id="q" placeholder="이름 찾기" aria-label="이름 찾기">
 <button id="zo" aria-label="축소">－</button><button id="zi" aria-label="확대">＋</button><button id="fit">한눈에</button>
 <button id="qbtn">확인 필요 <span id="qn"></span></button>
-<span class="sp"></span>
+<span id="tip">끌어서 이동 · Ctrl+휠로 확대</span><span class="sp"></span>
 <span id="msg"></span>
 <button id="png">그림 저장</button>
 <button id="logbtn">고친 기록</button>
@@ -228,10 +230,40 @@ function draw(){
   window.__size={W,H};
 }
 
-function fit(){const w=$('wrap').clientWidth-40;scale=Math.min(1.4,Math.max(.3,w/window.__size.W));draw()}
-$('zi').onclick=()=>{scale=Math.min(3,scale*1.25);draw()};
-$('zo').onclick=()=>{scale=Math.max(.25,scale/1.25);draw()};
-$('fit').onclick=fit;
+function sizeWrap(){const w=$('wrap');w.style.height=Math.max(300,innerHeight-w.getBoundingClientRect().top-window.scrollY)+'px'}
+function setScale(ns,px,py){
+  const w=$('wrap'),{W,H}=window.__size;ns=Math.min(3,Math.max(.15,ns));
+  if(px==null){px=w.clientWidth/2;py=w.clientHeight/2}
+  const sx=(w.scrollLeft+px-16)/scale,sy=(w.scrollTop+py-16)/scale;
+  scale=ns;const s=$('chart');s.setAttribute('width',W*scale);s.setAttribute('height',H*scale);
+  w.scrollLeft=sx*scale+16-px;w.scrollTop=sy*scale+16-py;
+}
+function fit(whole){const w=$('wrap'),{W,H}=window.__size;const fw=(w.clientWidth-32)/W,fh=(w.clientHeight-32)/H;
+  setScale(whole?Math.min(fw,fh):Math.min(1,Math.max(fw,fh)),0,0);w.scrollLeft=0;w.scrollTop=0}
+$('zi').onclick=()=>setScale(scale*1.3);
+$('zo').onclick=()=>setScale(scale/1.3);
+// 끌기·두 손가락 확대·두 번 눌러 확대
+{
+  const w=$('wrap'),pts=new Map();let moved=0,pinch=null,last=null,lastTap=0;
+  const rel=e=>{const r=w.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+  w.addEventListener('pointerdown',e=>{if(e.button>0)return;pts.set(e.pointerId,[e.clientX,e.clientY]);moved=0;last=[e.clientX,e.clientY];
+    if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:scale}}});
+  w.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const prev=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
+    if(pts.size>=2&&pinch){const [a,b]=[...pts.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);const r=w.getBoundingClientRect();
+      setScale(pinch.s*d/pinch.d,(a[0]+b[0])/2-r.left,(a[1]+b[1])/2-r.top);moved=99;return}
+    const dx=e.clientX-prev[0],dy=e.clientY-prev[1];moved+=Math.abs(dx)+Math.abs(dy);
+    if(moved>6){w.classList.add('drag');try{w.setPointerCapture(e.pointerId)}catch(_){}w.scrollLeft-=dx;w.scrollTop-=dy}});
+  const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(!pts.size)w.classList.remove('drag');
+    if(moved<=6&&e.type==='pointerup'){const now=Date.now();
+      if(now-lastTap<320&&!(editing&&e.target.closest('.nd'))){const [x,y]=rel(e);setScale(scale*1.8,x,y);lastTap=0}else lastTap=now}};
+  w.addEventListener('pointerup',up);w.addEventListener('pointercancel',up);
+  w.addEventListener('click',e=>{if(moved>6){e.stopPropagation();e.preventDefault()}},true);
+  w.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();const [x,y]=rel(e);setScale(scale*Math.exp(-Math.max(-50,Math.min(50,e.deltaY))*0.005),x,y)},{passive:false});
+  addEventListener('resize',()=>{sizeWrap()});
+  const ro=new ResizeObserver(()=>sizeWrap());ro.observe(document.querySelector('header'));ro.observe(document.querySelector('.bar'));
+  document.fonts?.ready.then(sizeWrap);
+}
+$('fit').onclick=()=>fit(true);
 $('q').addEventListener('input',()=>{draw();const v=$('q').value.trim();if(!v)return;const g=[...document.querySelectorAll('.nd')].find(e=>{const n=byId(e.dataset.id);return n&&n.name.includes(v)});g&&g.scrollIntoView({block:'center',inline:'center',behavior:'smooth'})});
 const byId=id=>nodes.find(n=>n.id===id);
 
@@ -369,7 +401,7 @@ $('png').onclick=async()=>{
   }catch(e){msg('그림 저장을 하지 못했습니다')}
 };
 
-draw();requestAnimationFrame(fit);
+draw();sizeWrap();requestAnimationFrame(()=>fit(false));
 load();
 if(sb){let tm;sb.channel('jokbo').on('postgres_changes',{event:'*',schema:'public',table:'jokbo_people'},()=>{clearTimeout(tm);tm=setTimeout(()=>{if(!$('pane').classList.contains('show'))load()},800)}).subscribe()}
 }
