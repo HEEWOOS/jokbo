@@ -288,7 +288,7 @@ function openPane(id){
 }
 function countDesc(id){let c=0;const st=[id];while(st.length){const x=st.pop();nodes.forEach(n=>{if(n.p===x){c++;st.push(n.id)}})}return c}
 
-const SB_URL='https://czyqmifqnvjalancpmnj.supabase.co',SB_KEY='sb_publishable_kTTNzbmDrXojQfEtgok6eg_3amhilG2';
+const SB_URL='https://ovzxkrvzvzqektgnlqau.supabase.co',SB_KEY='sb_publishable_Jdb7aGLsr5iDgWoVoszGMg_mNd-eg6E';
 const sb=window.supabase?.createClient(SB_URL,SB_KEY);
 function msg(t){$('msg').textContent=t}
 const who=()=>{const v=$('f_who').value.trim();try{localStorage.setItem('jokbo_who',v)}catch(e){}return v||'이름 없음'};
